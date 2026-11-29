@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
@@ -12,6 +13,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(
@@ -45,5 +48,11 @@ public class BookEntity {
 
     @Column(nullable = false)
     private Integer stock;
+
+    @OneToMany(mappedBy = "book")
+    private List<CartItemEntity> cartItems = new ArrayList<>();
+
+    @OneToMany(mappedBy = "book")
+    private List<OrderItemEntity> orderItems = new ArrayList<>();
     
 }

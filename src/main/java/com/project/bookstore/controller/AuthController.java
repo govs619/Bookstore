@@ -3,6 +3,7 @@ package com.project.bookstore.controller;
 import com.project.bookstore.dto.auth.AuthResponse;
 import com.project.bookstore.dto.auth.RegisterRequest;
 import com.project.bookstore.service.AuthService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,7 +23,10 @@ import static com.project.bookstore.constants.ApiPaths.AUTH;
 @RequestMapping(AUTH)
 @RequiredArgsConstructor
 @Slf4j
-
+@Tag(
+        name = "Authentication",
+        description = "APIs for user registration and login"
+)
 public class AuthController {
     private final AuthService authService;
 

@@ -1,6 +1,7 @@
 package com.project.bookstore.entity;
 
 import com.project.bookstore.constants.OrderStatus;
+import com.project.bookstore.constants.PaymentMethod;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -62,6 +63,10 @@ public class OrderEntity {
 
     @Column(name = "idempotency_key", length = 36)
     private String idempotencyKey;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_method", length = 20)
+    private PaymentMethod paymentMethod;
     
     @OneToMany(
             mappedBy = "order",

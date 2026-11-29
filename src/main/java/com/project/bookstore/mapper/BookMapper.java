@@ -10,10 +10,14 @@ import org.mapstruct.MappingTarget;
 @Mapper(componentModel = "spring")
 public interface BookMapper {
     @Mapping(target = "id", ignore = true)
+    @Mapping(target = "cartItems", ignore = true)
+    @Mapping(target = "orderItems", ignore = true)
     BookEntity toEntity(BookRequest request);
 
     BookResponse toResponse(BookEntity entity);
 
     @Mapping(target = "id", ignore = true)
+    @Mapping(target = "cartItems", ignore = true)
+    @Mapping(target = "orderItems", ignore = true)
     void updateEntity(BookRequest request, @MappingTarget BookEntity entity);
 }
