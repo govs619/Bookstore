@@ -103,7 +103,7 @@ class OrderServiceImplTest {
                 stockValidator,
                 pricingCalculator,
                 stockAdjuster,
-                new OrderFactory(stockAdjuster, "Asia/Kolkata"),
+                new OrderFactory("Asia/Kolkata"),
                 new OrderPaymentProcessor(paymentGatewayFactory),
                 new OrderIdempotencyService(orderRepository, orderMapper));
     }
@@ -155,7 +155,7 @@ class OrderServiceImplTest {
         verify(bookLockService).lockBooks(List.of(1L));
         verify(stockValidator).validateStock(cart, books);
         verify(pricingCalculator).calculateTotalAmount(cart, books);
-        verify(stockAdjuster).deductStock(book, 2);
+        verify(stockAdjuster).deductStock(savedOrder, books);
 
         verify(paymentGateway).pay(TOTAL);
 
@@ -321,7 +321,7 @@ class OrderServiceImplTest {
 
         assertEquals(1, cart.getItems().size());
 
-        verify(stockAdjuster, never()).deductStock(any(BookEntity.class), org.mockito.ArgumentMatchers.anyInt());
+        verify(stockAdjuster, never()).deductStock(any(OrderEntity.class), any());
 
         verify(orderRepository, never()).save(any(OrderEntity.class));
     }

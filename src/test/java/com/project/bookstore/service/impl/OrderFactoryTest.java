@@ -10,7 +10,6 @@ import com.project.bookstore.entity.UserEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -19,7 +18,6 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 class OrderFactoryTest {
@@ -27,18 +25,15 @@ class OrderFactoryTest {
     private static final BigDecimal PRICE = BigDecimal.valueOf(650);
     private static final BigDecimal TOTAL = BigDecimal.valueOf(1300);
 
-    @Mock
-    private StockAdjuster stockAdjuster;
-
     private OrderFactory orderFactory;
 
     @BeforeEach
     void setUp() {
-        orderFactory = new OrderFactory(stockAdjuster, "Asia/Kolkata");
+        orderFactory = new OrderFactory("Asia/Kolkata");
     }
 
     @Test
-    void createShouldBuildPlacedOrderAndDeductStock() {
+    void createShouldBuildPlacedOrderWithItems() {
         UserEntity user = new UserEntity();
         user.setEmail("user@example.com");
 
@@ -64,7 +59,20 @@ class OrderFactoryTest {
         assertSame(order, order.getItems().get(0).getOrder());
         assertEquals(2, order.getItems().get(0).getQuantity());
         assertEquals(0, PRICE.compareTo(order.getItems().get(0).getUnitPrice()));
+    }
 
-        verify(stockAdjuster).deductStock(book, 2);
+    @Test
+    void createShouldNotChangeBookStock() {
+        BookEntity book = new BookEntity();
+        book.setId(1L);
+        book.setPrice(PRICE);
+        book.setStock(10);
+
+        CartEntity cart = CartEntity.builder().id(10L).user(new UserEntity()).build();
+        cart.getItems().add(CartItemEntity.builder().id(20L).book(book).cart(cart).quantity(2).build());
+
+        orderFactory.create(cart, Map.of(1L, book), TOTAL, PaymentMethod.VISA, "key-1");
+
+        assertEquals(10, book.getStock());
     }
 }

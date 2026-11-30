@@ -37,6 +37,34 @@ class StockAdjusterTest {
     }
 
     @Test
+    void deductStockShouldDeductOrderInventory() {
+
+        BookEntity book = createBook(1L, 10);
+        OrderEntity order = new OrderEntity();
+        order.setItems(new ArrayList<>(List.of(createOrderItem(order, book, 3))));
+
+        stockAdjuster.deductStock(order, Map.of(1L, book));
+
+        assertEquals(7, book.getStock());
+    }
+
+    @Test
+    void deductStockShouldDeductMultipleBooks() {
+
+        BookEntity book1 = createBook(1L, 5);
+        BookEntity book2 = createBook(2L, 9);
+        OrderEntity order = new OrderEntity();
+        order.setItems(new ArrayList<>(List.of(
+                createOrderItem(order, book1, 2),
+                createOrderItem(order, book2, 4))));
+
+        stockAdjuster.deductStock(order, Map.of(1L, book1, 2L, book2));
+
+        assertEquals(3, book1.getStock());
+        assertEquals(5, book2.getStock());
+    }
+
+    @Test
     void restoreStockShouldRestoreCancelledOrderInventory() {
 
         BookEntity book = createBook(1L, 5);
