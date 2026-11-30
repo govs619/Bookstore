@@ -32,4 +32,16 @@ public class MastercardPaymentAdapter implements PaymentGateway {
 
         return PaymentResult.success(transactionId, "Mastercard payment successful");
     }
+
+    @Override
+    public PaymentResult refund(String transactionId, BigDecimal amount) {
+        String status = mastercardGateway.reverseMastercardTransaction(transactionId, amount);
+
+        if (!"REFUNDED".equals(status)) {
+            log.warn("MastercardPaymentAdapter: Refund failed");
+            return PaymentResult.failure("Mastercard refund failed");
+        }
+        log.info("MastercardPaymentAdapter: Refund successful");
+        return PaymentResult.success(null, "Mastercard refund successful");
+    }
 }

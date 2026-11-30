@@ -25,13 +25,14 @@ public class OrderFactory {
     }
 
     public OrderEntity create(CartEntity cart, Map<Long, BookEntity> books, BigDecimal totalAmount,
-                              PaymentMethod paymentMethod, String idempotencyKey) {
+                              PaymentMethod paymentMethod, String paymentTransactionId, String idempotencyKey) {
         OrderEntity order = OrderEntity.builder()
                 .user(cart.getUser())
                 .orderDate(LocalDateTime.now(zoneId))
                 .status(OrderStatus.PLACED)
                 .totalAmount(totalAmount)
                 .paymentMethod(paymentMethod)
+                .paymentTransactionId(paymentTransactionId)
                 .idempotencyKey(idempotencyKey)
                 .build();
 

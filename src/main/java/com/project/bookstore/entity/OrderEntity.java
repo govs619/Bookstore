@@ -67,7 +67,10 @@ public class OrderEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_method", length = 20)
     private PaymentMethod paymentMethod;
-    
+
+    @Column(name = "payment_transaction_id", length = 64)
+    private String paymentTransactionId;
+
     @OneToMany(
             mappedBy = "order",
             cascade = CascadeType.ALL,

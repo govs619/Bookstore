@@ -17,4 +17,9 @@ public class MastercardGateway {
 
         return "APPROVED";
     }
+
+    public String reverseMastercardTransaction(String transactionId, BigDecimal amount) {
+        log.info("MastercardGateway: Processing simulated reversal of {} for {}", amount, transactionId);
+        return "REFUNDED";
+    }
 }

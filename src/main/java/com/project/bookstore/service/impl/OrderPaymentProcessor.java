@@ -18,7 +18,7 @@ public class OrderPaymentProcessor {
 
     private final PaymentGatewayFactory paymentGatewayFactory;
 
-    public void process(PaymentMethod paymentMethod, BigDecimal amount) {
+    public String process(PaymentMethod paymentMethod, BigDecimal amount) {
         PaymentGateway gateway = paymentGatewayFactory.getGateway(paymentMethod);
 
         log.info("Processing simulated payment of {} using {}", amount, paymentMethod);
@@ -29,5 +29,19 @@ public class OrderPaymentProcessor {
         }
 
         log.info("Simulated payment successful. Transaction: {}", result.transactionId());
+        return result.transactionId();
+    }
+
+    public void refund(PaymentMethod paymentMethod, String transactionId, BigDecimal amount) {
+        PaymentGateway gateway = paymentGatewayFactory.getGateway(paymentMethod);
+
+        log.info("Refunding {} for transaction {} using {}", amount, transactionId, paymentMethod);
+        PaymentResult result = gateway.refund(transactionId, amount);
+
+        if (!result.successful()) {
+            throw new PaymentFailedException(result.message());
+        }
+
+        log.info("Refund successful for transaction: {}", transactionId);
     }
 }

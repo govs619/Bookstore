@@ -52,6 +52,7 @@ CREATE TABLE orders (
     order_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     idempotency_key VARCHAR(36),
     payment_method VARCHAR(20),
+    payment_transaction_id VARCHAR(64),
 
     CONSTRAINT fk_orders_user
         FOREIGN KEY (user_id) REFERENCES users(id),

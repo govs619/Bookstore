@@ -71,9 +71,9 @@ public class OrderServiceImpl implements OrderService {
 
         BigDecimal totalAmount = pricingCalculator.calculateTotalAmount(cart, books);
 
-        paymentProcessor.process(paymentMethod, totalAmount);
+        String transactionId = paymentProcessor.process(paymentMethod, totalAmount);
 
-        OrderEntity order = orderFactory.create(cart, books, totalAmount, paymentMethod, idempotencyKey);
+        OrderEntity order = orderFactory.create(cart, books, totalAmount, paymentMethod, transactionId, idempotencyKey);
         stockAdjuster.deductStock(order, books);
 
         OrderEntity savedOrder = orderRepository.save(order);
@@ -109,6 +109,10 @@ public class OrderServiceImpl implements OrderService {
 
         if (order.getStatus() != OrderStatus.PLACED) {
             throw new BadRequestException("Only PLACED orders can be cancelled");
+        }
+
+        if (order.getPaymentTransactionId() != null) {
+            paymentProcessor.refund(order.getPaymentMethod(), order.getPaymentTransactionId(), order.getTotalAmount());
         }
 
         Map<Long, BookEntity> books = bookLockService.lockBooks(order.getItems().stream()

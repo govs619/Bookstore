@@ -15,4 +15,9 @@ public class VisaGateway {
         log.info("VisaGateway: Payment processed successfully");
         return true;
     }
+
+    public boolean refundVisaPayment(String transactionId, BigDecimal amount) {
+        log.info("VisaGateway: Processing simulated refund of {} for {}", amount, transactionId);
+        return true;
+    }
 }

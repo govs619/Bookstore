@@ -30,4 +30,14 @@ public class VisaPaymentAdapter implements PaymentGateway {
         log.info("VisaPaymentAdapter: Payment successful");
         return PaymentResult.success(transactionId, "Visa payment successful");
     }
+
+    @Override
+    public PaymentResult refund(String transactionId, BigDecimal amount) {
+        if (!visaGateway.refundVisaPayment(transactionId, amount)) {
+            log.warn("VisaPaymentAdapter: Refund failed");
+            return PaymentResult.failure("Visa refund failed");
+        }
+        log.info("VisaPaymentAdapter: Refund successful");
+        return PaymentResult.success(null, "Visa refund successful");
+    }
 }
