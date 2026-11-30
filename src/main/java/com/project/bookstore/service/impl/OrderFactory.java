@@ -24,15 +24,14 @@ public class OrderFactory {
         this.zoneId = ZoneId.of(timezone);
     }
 
-    public OrderEntity create(CartEntity cart, Map<Long, BookEntity> books, BigDecimal totalAmount,
-                              PaymentMethod paymentMethod, String paymentTransactionId, String idempotencyKey) {
+    public OrderEntity createPending(CartEntity cart, Map<Long, BookEntity> books, BigDecimal totalAmount,
+                                     PaymentMethod paymentMethod, String idempotencyKey) {
         OrderEntity order = OrderEntity.builder()
                 .user(cart.getUser())
                 .orderDate(LocalDateTime.now(zoneId))
-                .status(OrderStatus.PLACED)
+                .status(OrderStatus.PENDING)
                 .totalAmount(totalAmount)
                 .paymentMethod(paymentMethod)
-                .paymentTransactionId(paymentTransactionId)
                 .idempotencyKey(idempotencyKey)
                 .build();
 

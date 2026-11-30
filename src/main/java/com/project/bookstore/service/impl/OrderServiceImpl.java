@@ -6,25 +6,23 @@ import com.project.bookstore.constants.PaymentMethod;
 import com.project.bookstore.dto.common.PageResponse;
 import com.project.bookstore.dto.order.OrderResponse;
 import com.project.bookstore.entity.BookEntity;
-import com.project.bookstore.entity.CartEntity;
-import com.project.bookstore.entity.CartItemEntity;
 import com.project.bookstore.entity.OrderEntity;
 import com.project.bookstore.exception.BadRequestException;
 import com.project.bookstore.exception.ResourceNotFoundException;
 import com.project.bookstore.mapper.OrderMapper;
-import com.project.bookstore.repository.CartRepository;
 import com.project.bookstore.repository.OrderRepository;
 import com.project.bookstore.service.OrderService;
+import com.project.bookstore.service.model.CheckoutReservation;
 import com.project.bookstore.service.model.PlaceOrderResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.Map;
-import java.util.Optional;
 
 @Service
 @Slf4j
@@ -33,54 +31,65 @@ import java.util.Optional;
 public class OrderServiceImpl implements OrderService {
 
     private final OrderRepository orderRepository;
-    private final CartRepository cartRepository;
     private final OrderMapper orderMapper;
     private final BookLockService bookLockService;
-    private final StockValidator stockValidator;
-    private final CartPricingCalculator pricingCalculator;
     private final StockAdjuster stockAdjuster;
-    private final OrderFactory orderFactory;
     private final OrderPaymentProcessor paymentProcessor;
-    private final OrderIdempotencyService idempotencyService;
+    private final OrderCheckoutTransactions checkout;
 
+    /**
+     * Runs without a transaction: the gateway is charged between two short transactions
+     * (reserve and confirm), so no cart or book row locks are held during the gateway call.
+     */
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public PlaceOrderResult placeOrder(String email, PaymentMethod paymentMethod, String idempotencyKey) {
         log.info("Received checkout request using {}", paymentMethod);
-        Optional<PlaceOrderResult> replay = idempotencyService.findReplay(email, idempotencyKey, paymentMethod);
 
-        if (replay.isPresent()) {
-            return replay.get();
+        CheckoutReservation reservation = checkout.reserve(email, paymentMethod, idempotencyKey);
+
+        if (reservation.isReplay()) {
+            return reservation.replay();
         }
 
-        CartEntity cart = getLockedCart(email);
+        Long orderId = reservation.orderId();
+        BigDecimal totalAmount = reservation.totalAmount();
 
-        // Recheck after waiting for another checkout transaction.
-        return idempotencyService.findReplay(email, idempotencyKey, paymentMethod)
-                .orElseGet(() -> executeCheckout(cart, paymentMethod, idempotencyKey));
+        String transactionId;
+        try {
+            transactionId = paymentProcessor.process(paymentMethod, totalAmount);
+        } catch (RuntimeException e) {
+            releaseQuietly(orderId, e);
+            throw e;
+        }
+
+        try {
+            PlaceOrderResult result = checkout.confirm(orderId, transactionId);
+            log.info("Order created successfully with id: {}", orderId);
+            return result;
+        } catch (RuntimeException e) {
+            refundQuietly(paymentMethod, transactionId, totalAmount, e);
+            releaseQuietly(orderId, e);
+            throw e;
+        }
     }
 
-    private PlaceOrderResult executeCheckout(CartEntity cart, PaymentMethod paymentMethod, String idempotencyKey) {
-        validateCartNotEmpty(cart);
+    private void refundQuietly(PaymentMethod paymentMethod, String transactionId, BigDecimal amount, RuntimeException cause) {
+        try {
+            paymentProcessor.refund(paymentMethod, transactionId, amount);
+        } catch (RuntimeException refundFailure) {
+            log.error("Compensating refund failed for transaction {}", transactionId, refundFailure);
+            cause.addSuppressed(refundFailure);
+        }
+    }
 
-        Map<Long, BookEntity> books = bookLockService.lockBooks(cart.getItems().stream()
-                .map(item -> item.getBook().getId())
-                .toList());
-
-        stockValidator.validateStock(cart, books);
-
-        BigDecimal totalAmount = pricingCalculator.calculateTotalAmount(cart, books);
-
-        String transactionId = paymentProcessor.process(paymentMethod, totalAmount);
-
-        OrderEntity order = orderFactory.create(cart, books, totalAmount, paymentMethod, transactionId, idempotencyKey);
-        stockAdjuster.deductStock(order, books);
-
-        OrderEntity savedOrder = orderRepository.save(order);
-
-        clearCart(cart);
-        log.info("Order created successfully with id: {}", savedOrder.getId());
-        return new PlaceOrderResult(orderMapper.toResponse(savedOrder), false);
+    private void releaseQuietly(Long orderId, RuntimeException cause) {
+        try {
+            checkout.release(orderId);
+        } catch (RuntimeException releaseFailure) {
+            log.error("Failed to release pending order {}", orderId, releaseFailure);
+            cause.addSuppressed(releaseFailure);
+        }
     }
 
     @Override
@@ -124,28 +133,6 @@ public class OrderServiceImpl implements OrderService {
         order.setStatus(OrderStatus.CANCELLED);
         log.info("Order id: {} cancelled successfully", orderId);
         return orderMapper.toResponse(order);
-    }
-
-    // ---------------- CART ----------------
-
-    private CartEntity getLockedCart(String email) {
-        return cartRepository.findByUserEmailForUpdate(email)
-                .orElseThrow(() -> new ResourceNotFoundException("Cart not found for authenticated user"));
-    }
-
-    private void validateCartNotEmpty(CartEntity cart) {
-        if (cart.getItems().isEmpty()) {
-            throw new BadRequestException("Cannot place order with an empty cart");
-        }
-    }
-
-    private void clearCart(CartEntity cart) {
-        for (CartItemEntity item : cart.getItems()) {
-            item.setCart(null);
-        }
-
-        cart.getItems().clear();
-        log.info("Cleared cart id: {}", cart.getId());
     }
 
     // ---------------- ORDER ----------------

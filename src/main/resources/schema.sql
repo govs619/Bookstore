@@ -61,7 +61,7 @@ CREATE TABLE orders (
         UNIQUE (user_id, idempotency_key),
 
     CHECK (total_amount >= 0),
-    CHECK (status IN ('PLACED', 'CONFIRMED', 'SHIPPED','DELIVERED', 'CANCELLED'))
+    CHECK (status IN ('PENDING', 'PLACED', 'CONFIRMED', 'SHIPPED','DELIVERED', 'CANCELLED'))
 );
 
 CREATE TABLE order_items (
