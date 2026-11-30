@@ -7,9 +7,9 @@ import com.project.bookstore.entity.CartEntity;
 import com.project.bookstore.entity.CartItemEntity;
 import com.project.bookstore.entity.OrderEntity;
 import com.project.bookstore.entity.UserEntity;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -30,8 +30,12 @@ class OrderFactoryTest {
     @Mock
     private InventoryService inventoryService;
 
-    @InjectMocks
     private OrderFactory orderFactory;
+
+    @BeforeEach
+    void setUp() {
+        orderFactory = new OrderFactory(inventoryService, "Asia/Kolkata");
+    }
 
     @Test
     void createShouldBuildPlacedOrderAndDeductStock() {

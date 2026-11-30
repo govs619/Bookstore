@@ -91,7 +91,7 @@ class OrderServiceImplTest {
                 cartRepository,
                 orderMapper,
                 inventoryService,
-                new OrderFactory(inventoryService),
+                new OrderFactory(inventoryService, "Asia/Kolkata"),
                 new OrderPaymentProcessor(paymentGatewayFactory),
                 new OrderIdempotencyService(orderRepository, orderMapper));
     }
