@@ -37,3 +37,5 @@ All demo passwords are `password`.
 - User: `priya@bookstore.com`
 
 API endpoints use HTTP Basic Authentication.
+
+When placing an order, include an `Idempotency-Key` header with a UUID, for example: `Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000`.
