@@ -17,6 +17,12 @@ public class StockAdjuster {
         log.info("Deducted {} units of book id: {}", quantity, book.getId());
     }
 
+    public void deductStock(OrderEntity order, Map<Long, BookEntity> books) {
+        for (OrderItemEntity item : order.getItems()) {
+            deductStock(books.get(item.getBook().getId()), item.getQuantity());
+        }
+    }
+
     public void restoreStock(OrderEntity order, Map<Long, BookEntity> books) {
         for (OrderItemEntity item : order.getItems()) {
             BookEntity book = books.get(item.getBook().getId());

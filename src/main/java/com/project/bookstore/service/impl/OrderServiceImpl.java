@@ -73,8 +73,10 @@ public class OrderServiceImpl implements OrderService {
 
         paymentProcessor.process(paymentMethod, totalAmount);
 
-        OrderEntity savedOrder = orderRepository.save(
-                orderFactory.create(cart, books, totalAmount, paymentMethod, idempotencyKey));
+        OrderEntity order = orderFactory.create(cart, books, totalAmount, paymentMethod, idempotencyKey);
+        stockAdjuster.deductStock(order, books);
+
+        OrderEntity savedOrder = orderRepository.save(order);
 
         clearCart(cart);
         log.info("Order created successfully with id: {}", savedOrder.getId());
