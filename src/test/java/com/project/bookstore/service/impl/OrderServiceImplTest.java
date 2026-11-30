@@ -140,6 +140,7 @@ class OrderServiceImplTest {
 
         assertEquals(KEY, savedOrder.getIdempotencyKey());
         assertEquals(PaymentMethod.VISA, savedOrder.getPaymentMethod());
+        assertEquals("TXN-123", savedOrder.getPaymentTransactionId());
         assertEquals(OrderStatus.PLACED, savedOrder.getStatus());
         assertEquals(0, TOTAL.compareTo(savedOrder.getTotalAmount()));
 
@@ -397,6 +398,10 @@ class OrderServiceImplTest {
 
         when(orderMapper.toResponse(order)).thenReturn(createOrderResponse(100L, OrderStatus.CANCELLED));
 
+        when(paymentGatewayFactory.getGateway(PaymentMethod.VISA)).thenReturn(paymentGateway);
+
+        when(paymentGateway.refund("TXN-123", TOTAL)).thenReturn(PaymentResult.success(null, "Refunded"));
+
         OrderResponse result = orderService.cancelOrder(EMAIL, 100L);
 
         assertEquals(OrderStatus.CANCELLED, result.status());
@@ -406,6 +411,71 @@ class OrderServiceImplTest {
         verify(stockAdjuster).restoreStock(order, books);
 
         verify(orderRepository, never()).save(any(OrderEntity.class));
+    }
+
+    @Test
+    void cancelOrderShouldRefundPaymentUsingOriginalTransaction() {
+
+        OrderEntity order = createOrder(100L, EMAIL);
+        order.setPaymentMethod(PaymentMethod.MASTERCARD);
+        order.setPaymentTransactionId("MC-777");
+
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+        when(bookLockService.lockBooks(List.of())).thenReturn(Map.of());
+        when(orderMapper.toResponse(order)).thenReturn(createOrderResponse(100L, OrderStatus.CANCELLED));
+        when(paymentGatewayFactory.getGateway(PaymentMethod.MASTERCARD)).thenReturn(paymentGateway);
+        when(paymentGateway.refund("MC-777", TOTAL)).thenReturn(PaymentResult.success(null, "Refunded"));
+
+        orderService.cancelOrder(EMAIL, 100L);
+
+        verify(paymentGateway).refund("MC-777", TOTAL);
+    }
+
+    @Test
+    void cancelOrderShouldKeepOrderPlacedAndStockUntouchedWhenRefundFails() {
+
+        OrderEntity order = createOrder(100L, EMAIL);
+
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+        when(paymentGatewayFactory.getGateway(PaymentMethod.VISA)).thenReturn(paymentGateway);
+        when(paymentGateway.refund("TXN-123", TOTAL)).thenReturn(PaymentResult.failure("Refund declined"));
+
+        PaymentFailedException ex = assertThrows(PaymentFailedException.class,
+                () -> orderService.cancelOrder(EMAIL, 100L));
+
+        assertEquals("Refund declined", ex.getMessage());
+        assertEquals(OrderStatus.PLACED, order.getStatus());
+
+        verifyNoInteractions(stockAdjuster, orderMapper);
+    }
+
+    @Test
+    void cancelOrderShouldSkipRefundForLegacyOrderWithoutTransactionId() {
+
+        OrderEntity order = createOrder(100L, EMAIL);
+        order.setPaymentTransactionId(null);
+
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+        when(bookLockService.lockBooks(List.of())).thenReturn(Map.of());
+        when(orderMapper.toResponse(order)).thenReturn(createOrderResponse(100L, OrderStatus.CANCELLED));
+
+        orderService.cancelOrder(EMAIL, 100L);
+
+        assertEquals(OrderStatus.CANCELLED, order.getStatus());
+        verifyNoInteractions(paymentGatewayFactory, paymentGateway);
+    }
+
+    @Test
+    void cancelOrderShouldNotRefundWhenOrderIsNotPlaced() {
+
+        OrderEntity order = createOrder(100L, EMAIL);
+        order.setStatus(OrderStatus.CANCELLED);
+
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+
+        assertThrows(BadRequestException.class, () -> orderService.cancelOrder(EMAIL, 100L));
+
+        verifyNoInteractions(paymentGatewayFactory, paymentGateway);
     }
 
     @Test
@@ -497,6 +567,9 @@ class OrderServiceImplTest {
                 .id(id)
                 .user(user)
                 .status(OrderStatus.PLACED)
+                .totalAmount(TOTAL)
+                .paymentMethod(PaymentMethod.VISA)
+                .paymentTransactionId("TXN-123")
                 .build();
     }
 

@@ -46,6 +46,34 @@ class MastercardPaymentAdapterTest {
     }
 
     @Test
+    void refundShouldReturnSuccessWhenMastercardRefunds() {
+
+        BigDecimal amount = BigDecimal.valueOf(1300);
+
+        when(mastercardGateway.reverseMastercardTransaction("MC-1", amount)).thenReturn("REFUNDED");
+
+        PaymentResult result = mastercardPaymentAdapter.refund("MC-1", amount);
+
+        assertTrue(result.successful());
+        assertEquals("Mastercard refund successful", result.message());
+
+        verify(mastercardGateway).reverseMastercardTransaction("MC-1", amount);
+    }
+
+    @Test
+    void refundShouldReturnFailureWhenMastercardRejectsRefund() {
+
+        BigDecimal amount = BigDecimal.valueOf(1300);
+
+        when(mastercardGateway.reverseMastercardTransaction("MC-1", amount)).thenReturn("REJECTED");
+
+        PaymentResult result = mastercardPaymentAdapter.refund("MC-1", amount);
+
+        assertFalse(result.successful());
+        assertEquals("Mastercard refund failed", result.message());
+    }
+
+    @Test
     void payShouldReturnFailureWhenMastercardDeclines() {
 
         BigDecimal amount = BigDecimal.valueOf(1300);

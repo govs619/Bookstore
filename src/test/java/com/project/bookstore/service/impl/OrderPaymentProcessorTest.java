@@ -44,6 +44,35 @@ class OrderPaymentProcessorTest {
     }
 
     @Test
+    void processShouldReturnTransactionId() {
+        when(paymentGatewayFactory.getGateway(PaymentMethod.VISA)).thenReturn(paymentGateway);
+        when(paymentGateway.pay(AMOUNT)).thenReturn(PaymentResult.success("TXN-1", "Success"));
+
+        assertEquals("TXN-1", processor.process(PaymentMethod.VISA, AMOUNT));
+    }
+
+    @Test
+    void refundShouldReverseChargeOnSelectedGateway() {
+        when(paymentGatewayFactory.getGateway(PaymentMethod.MASTERCARD)).thenReturn(paymentGateway);
+        when(paymentGateway.refund("TXN-1", AMOUNT)).thenReturn(PaymentResult.success(null, "Refunded"));
+
+        assertDoesNotThrow(() -> processor.refund(PaymentMethod.MASTERCARD, "TXN-1", AMOUNT));
+
+        verify(paymentGateway).refund("TXN-1", AMOUNT);
+    }
+
+    @Test
+    void refundShouldThrowWhenGatewayRejectsRefund() {
+        when(paymentGatewayFactory.getGateway(PaymentMethod.VISA)).thenReturn(paymentGateway);
+        when(paymentGateway.refund("TXN-1", AMOUNT)).thenReturn(PaymentResult.failure("Refund declined"));
+
+        PaymentFailedException ex = assertThrows(PaymentFailedException.class,
+                () -> processor.refund(PaymentMethod.VISA, "TXN-1", AMOUNT));
+
+        assertEquals("Refund declined", ex.getMessage());
+    }
+
+    @Test
     void processShouldThrowWhenPaymentFails() {
         when(paymentGatewayFactory.getGateway(PaymentMethod.VISA)).thenReturn(paymentGateway);
         when(paymentGateway.pay(AMOUNT)).thenReturn(PaymentResult.failure("Payment declined"));

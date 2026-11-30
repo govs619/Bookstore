@@ -45,9 +45,10 @@ class OrderFactoryTest {
         CartEntity cart = CartEntity.builder().id(10L).user(user).build();
         cart.getItems().add(CartItemEntity.builder().id(20L).book(book).cart(cart).quantity(2).build());
 
-        OrderEntity order = orderFactory.create(cart, Map.of(1L, book), TOTAL, PaymentMethod.VISA, "key-1");
+        OrderEntity order = orderFactory.create(cart, Map.of(1L, book), TOTAL, PaymentMethod.VISA, "TXN-1", "key-1");
 
         assertSame(user, order.getUser());
+        assertEquals("TXN-1", order.getPaymentTransactionId());
         assertEquals(OrderStatus.PLACED, order.getStatus());
         assertEquals(PaymentMethod.VISA, order.getPaymentMethod());
         assertEquals("key-1", order.getIdempotencyKey());
@@ -71,7 +72,7 @@ class OrderFactoryTest {
         CartEntity cart = CartEntity.builder().id(10L).user(new UserEntity()).build();
         cart.getItems().add(CartItemEntity.builder().id(20L).book(book).cart(cart).quantity(2).build());
 
-        orderFactory.create(cart, Map.of(1L, book), TOTAL, PaymentMethod.VISA, "key-1");
+        orderFactory.create(cart, Map.of(1L, book), TOTAL, PaymentMethod.VISA, "TXN-1", "key-1");
 
         assertEquals(10, book.getStock());
     }

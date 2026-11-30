@@ -60,6 +60,32 @@ class VisaPaymentAdapterTest {
     }
 
     @Test
+    void refundShouldReturnSuccessWhenVisaApprovesRefund() {
+        BigDecimal amount = BigDecimal.valueOf(1300);
+
+        when(visaGateway.refundVisaPayment("VISA-1", amount)).thenReturn(true);
+
+        PaymentResult result = visaPaymentAdapter.refund("VISA-1", amount);
+
+        assertTrue(result.successful());
+        assertEquals("Visa refund successful", result.message());
+
+        verify(visaGateway).refundVisaPayment("VISA-1", amount);
+    }
+
+    @Test
+    void refundShouldReturnFailureWhenVisaRejectsRefund() {
+        BigDecimal amount = BigDecimal.valueOf(1300);
+
+        when(visaGateway.refundVisaPayment("VISA-1", amount)).thenReturn(false);
+
+        PaymentResult result = visaPaymentAdapter.refund("VISA-1", amount);
+
+        assertFalse(result.successful());
+        assertEquals("Visa refund failed", result.message());
+    }
+
+    @Test
     void payShouldPassCorrectAmountToVisaGateway() {
         BigDecimal amount = BigDecimal.valueOf(999);
 
