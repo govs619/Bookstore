@@ -47,7 +47,7 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(H2_CONSOLE).permitAll()
+                        .requestMatchers(H2_CONSOLE).hasRole(Role.ADMIN.name())
                         .requestMatchers(SWAGGER_UI_HTML, SWAGGER_UI, API_DOCS, API_DOCS_ALL).permitAll()
                         .requestMatchers(HttpMethod.POST, AUTH + AUTH_REGISTER).hasRole(Role.ADMIN.name())
                         .requestMatchers(HttpMethod.GET, AUTH + AUTH_LOGIN).hasAnyRole(Role.ADMIN.name(), Role.USER.name())
