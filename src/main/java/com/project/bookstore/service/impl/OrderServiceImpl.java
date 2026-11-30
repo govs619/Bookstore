@@ -35,7 +35,10 @@ public class OrderServiceImpl implements OrderService {
     private final OrderRepository orderRepository;
     private final CartRepository cartRepository;
     private final OrderMapper orderMapper;
-    private final InventoryService inventoryService;
+    private final BookLockService bookLockService;
+    private final StockValidator stockValidator;
+    private final CartPricingCalculator pricingCalculator;
+    private final StockAdjuster stockAdjuster;
     private final OrderFactory orderFactory;
     private final OrderPaymentProcessor paymentProcessor;
     private final OrderIdempotencyService idempotencyService;
@@ -60,13 +63,13 @@ public class OrderServiceImpl implements OrderService {
     private PlaceOrderResult executeCheckout(CartEntity cart, PaymentMethod paymentMethod, String idempotencyKey) {
         validateCartNotEmpty(cart);
 
-        Map<Long, BookEntity> books = inventoryService.lockBooks(cart.getItems().stream()
+        Map<Long, BookEntity> books = bookLockService.lockBooks(cart.getItems().stream()
                 .map(item -> item.getBook().getId())
                 .toList());
 
-        inventoryService.validateStock(cart, books);
+        stockValidator.validateStock(cart, books);
 
-        BigDecimal totalAmount = inventoryService.calculateTotalAmount(cart, books);
+        BigDecimal totalAmount = pricingCalculator.calculateTotalAmount(cart, books);
 
         paymentProcessor.process(paymentMethod, totalAmount);
 
@@ -106,11 +109,11 @@ public class OrderServiceImpl implements OrderService {
             throw new BadRequestException("Only PLACED orders can be cancelled");
         }
 
-        Map<Long, BookEntity> books = inventoryService.lockBooks(order.getItems().stream()
+        Map<Long, BookEntity> books = bookLockService.lockBooks(order.getItems().stream()
                 .map(item -> item.getBook().getId())
                 .toList());
 
-        inventoryService.restoreStock(order, books);
+        stockAdjuster.restoreStock(order, books);
 
         order.setStatus(OrderStatus.CANCELLED);
         log.info("Order id: {} cancelled successfully", orderId);

@@ -11,6 +11,8 @@ import java.util.Map;
 public class CartPricingCalculator {
 
     public BigDecimal calculateTotalAmount(CartEntity cart, Map<Long, BookEntity> books) {
-        throw new UnsupportedOperationException("Not implemented");
+        return cart.getItems().stream()
+                .map(item -> books.get(item.getBook().getId()).getPrice().multiply(BigDecimal.valueOf(item.getQuantity())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 }

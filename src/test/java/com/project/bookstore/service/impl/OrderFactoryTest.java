@@ -28,13 +28,13 @@ class OrderFactoryTest {
     private static final BigDecimal TOTAL = BigDecimal.valueOf(1300);
 
     @Mock
-    private InventoryService inventoryService;
+    private StockAdjuster stockAdjuster;
 
     private OrderFactory orderFactory;
 
     @BeforeEach
     void setUp() {
-        orderFactory = new OrderFactory(inventoryService, "Asia/Kolkata");
+        orderFactory = new OrderFactory(stockAdjuster, "Asia/Kolkata");
     }
 
     @Test
@@ -65,6 +65,6 @@ class OrderFactoryTest {
         assertEquals(2, order.getItems().get(0).getQuantity());
         assertEquals(0, PRICE.compareTo(order.getItems().get(0).getUnitPrice()));
 
-        verify(inventoryService).deductStock(book, 2);
+        verify(stockAdjuster).deductStock(book, 2);
     }
 }

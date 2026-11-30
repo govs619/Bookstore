@@ -80,7 +80,16 @@ class OrderServiceImplTest {
     private PaymentGateway paymentGateway;
 
     @Mock
-    private InventoryService inventoryService;
+    private BookLockService bookLockService;
+
+    @Mock
+    private StockValidator stockValidator;
+
+    @Mock
+    private CartPricingCalculator pricingCalculator;
+
+    @Mock
+    private StockAdjuster stockAdjuster;
 
     private OrderServiceImpl orderService;
 
@@ -90,8 +99,11 @@ class OrderServiceImplTest {
                 orderRepository,
                 cartRepository,
                 orderMapper,
-                inventoryService,
-                new OrderFactory(inventoryService, "Asia/Kolkata"),
+                bookLockService,
+                stockValidator,
+                pricingCalculator,
+                stockAdjuster,
+                new OrderFactory(stockAdjuster, "Asia/Kolkata"),
                 new OrderPaymentProcessor(paymentGatewayFactory),
                 new OrderIdempotencyService(orderRepository, orderMapper));
     }
@@ -140,10 +152,10 @@ class OrderServiceImplTest {
         assertEquals(2, orderItem.getQuantity());
         assertEquals(0, PRICE.compareTo(orderItem.getUnitPrice()));
 
-        verify(inventoryService).lockBooks(List.of(1L));
-        verify(inventoryService).validateStock(cart, books);
-        verify(inventoryService).calculateTotalAmount(cart, books);
-        verify(inventoryService).deductStock(book, 2);
+        verify(bookLockService).lockBooks(List.of(1L));
+        verify(stockValidator).validateStock(cart, books);
+        verify(pricingCalculator).calculateTotalAmount(cart, books);
+        verify(stockAdjuster).deductStock(book, 2);
 
         verify(paymentGateway).pay(TOTAL);
 
@@ -192,7 +204,7 @@ class OrderServiceImplTest {
         assertTrue(result.replayed());
         assertEquals(100L, result.order().id());
 
-        verifyNoInteractions(cartRepository, inventoryService, paymentGatewayFactory, paymentGateway);
+        verifyNoInteractions(cartRepository, bookLockService, stockValidator, pricingCalculator, stockAdjuster, paymentGatewayFactory, paymentGateway);
 
         verify(orderRepository, never()).save(any(OrderEntity.class));
     }
@@ -222,7 +234,7 @@ class OrderServiceImplTest {
 
         verify(cartRepository).findByUserEmailForUpdate(EMAIL);
 
-        verifyNoInteractions(inventoryService, paymentGatewayFactory, paymentGateway);
+        verifyNoInteractions(bookLockService, stockValidator, pricingCalculator, stockAdjuster, paymentGatewayFactory, paymentGateway);
 
         verify(orderRepository, never()).save(any(OrderEntity.class));
     }
@@ -238,7 +250,7 @@ class OrderServiceImplTest {
 
         assertThrows(IdempotencyConflictException.class, () -> orderService.placeOrder(EMAIL, PaymentMethod.MASTERCARD, KEY));
 
-        verifyNoInteractions(cartRepository, inventoryService, paymentGatewayFactory);
+        verifyNoInteractions(cartRepository, bookLockService, stockValidator, pricingCalculator, stockAdjuster, paymentGatewayFactory);
     }
 
     // ---------------- CHECKOUT FAILURES ----------------
@@ -250,7 +262,7 @@ class OrderServiceImplTest {
 
         assertThrows(ResourceNotFoundException.class, () -> orderService.placeOrder(EMAIL, PaymentMethod.VISA, KEY));
 
-        verifyNoInteractions(inventoryService, paymentGatewayFactory);
+        verifyNoInteractions(bookLockService, stockValidator, pricingCalculator, stockAdjuster, paymentGatewayFactory);
     }
 
     @Test
@@ -264,7 +276,7 @@ class OrderServiceImplTest {
 
         assertThrows(BadRequestException.class, () -> orderService.placeOrder(EMAIL, PaymentMethod.VISA, KEY));
 
-        verifyNoInteractions(inventoryService, paymentGatewayFactory);
+        verifyNoInteractions(bookLockService, stockValidator, pricingCalculator, stockAdjuster, paymentGatewayFactory);
     }
 
     @Test
@@ -276,13 +288,13 @@ class OrderServiceImplTest {
 
         when(cartRepository.findByUserEmailForUpdate(EMAIL)).thenReturn(Optional.of(cart));
 
-        when(inventoryService.lockBooks(List.of(1L))).thenReturn(books);
+        when(bookLockService.lockBooks(List.of(1L))).thenReturn(books);
 
-        doThrow(new InsufficientStockException("Insufficient stock")).when(inventoryService).validateStock(cart, books);
+        doThrow(new InsufficientStockException("Insufficient stock")).when(stockValidator).validateStock(cart, books);
 
         assertThrows(InsufficientStockException.class, () -> orderService.placeOrder(EMAIL, PaymentMethod.VISA, KEY));
 
-        verify(inventoryService).validateStock(cart, books);
+        verify(stockValidator).validateStock(cart, books);
         verifyNoInteractions(paymentGatewayFactory);
 
         verify(orderRepository, never()).save(any(OrderEntity.class));
@@ -297,9 +309,9 @@ class OrderServiceImplTest {
 
         when(cartRepository.findByUserEmailForUpdate(EMAIL)).thenReturn(Optional.of(cart));
 
-        when(inventoryService.lockBooks(List.of(1L))).thenReturn(books);
+        when(bookLockService.lockBooks(List.of(1L))).thenReturn(books);
 
-        when(inventoryService.calculateTotalAmount(cart, books)).thenReturn(TOTAL);
+        when(pricingCalculator.calculateTotalAmount(cart, books)).thenReturn(TOTAL);
 
         when(paymentGatewayFactory.getGateway(PaymentMethod.VISA)).thenReturn(paymentGateway);
 
@@ -309,7 +321,7 @@ class OrderServiceImplTest {
 
         assertEquals(1, cart.getItems().size());
 
-        verify(inventoryService, never()).deductStock(any(BookEntity.class), org.mockito.ArgumentMatchers.anyInt());
+        verify(stockAdjuster, never()).deductStock(any(BookEntity.class), org.mockito.ArgumentMatchers.anyInt());
 
         verify(orderRepository, never()).save(any(OrderEntity.class));
     }
@@ -381,7 +393,7 @@ class OrderServiceImplTest {
 
         when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
 
-        when(inventoryService.lockBooks(List.of(1L))).thenReturn(books);
+        when(bookLockService.lockBooks(List.of(1L))).thenReturn(books);
 
         when(orderMapper.toResponse(order)).thenReturn(createOrderResponse(100L, OrderStatus.CANCELLED));
 
@@ -390,8 +402,8 @@ class OrderServiceImplTest {
         assertEquals(OrderStatus.CANCELLED, result.status());
         assertEquals(OrderStatus.CANCELLED, order.getStatus());
 
-        verify(inventoryService).lockBooks(List.of(1L));
-        verify(inventoryService).restoreStock(order, books);
+        verify(bookLockService).lockBooks(List.of(1L));
+        verify(stockAdjuster).restoreStock(order, books);
 
         verify(orderRepository, never()).save(any(OrderEntity.class));
     }
@@ -406,7 +418,7 @@ class OrderServiceImplTest {
 
         assertThrows(BadRequestException.class, () -> orderService.cancelOrder(EMAIL, 100L));
 
-        verifyNoInteractions(inventoryService, orderMapper);
+        verifyNoInteractions(bookLockService, stockAdjuster, orderMapper);
     }
 
     @Test
@@ -418,7 +430,7 @@ class OrderServiceImplTest {
 
         assertThrows(ResourceNotFoundException.class, () -> orderService.cancelOrder(EMAIL, 100L));
 
-        verifyNoInteractions(inventoryService, orderMapper);
+        verifyNoInteractions(bookLockService, stockAdjuster, orderMapper);
     }
 
     @Test
@@ -428,7 +440,7 @@ class OrderServiceImplTest {
 
         assertThrows(ResourceNotFoundException.class, () -> orderService.cancelOrder(EMAIL, 999L));
 
-        verifyNoInteractions(inventoryService);
+        verifyNoInteractions(bookLockService, stockAdjuster);
     }
 
     // ---------------- TEST HELPERS ----------------
@@ -437,9 +449,9 @@ class OrderServiceImplTest {
 
         when(cartRepository.findByUserEmailForUpdate(EMAIL)).thenReturn(Optional.of(cart));
 
-        when(inventoryService.lockBooks(List.of(1L))).thenReturn(books);
+        when(bookLockService.lockBooks(List.of(1L))).thenReturn(books);
 
-        when(inventoryService.calculateTotalAmount(cart, books)).thenReturn(TOTAL);
+        when(pricingCalculator.calculateTotalAmount(cart, books)).thenReturn(TOTAL);
 
         when(paymentGatewayFactory.getGateway(paymentMethod)).thenReturn(paymentGateway);
 

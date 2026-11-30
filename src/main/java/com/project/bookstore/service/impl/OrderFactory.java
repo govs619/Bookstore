@@ -18,11 +18,11 @@ import java.util.Map;
 @Component
 public class OrderFactory {
 
-    private final InventoryService inventoryService;
+    private final StockAdjuster stockAdjuster;
     private final ZoneId zoneId;
 
-    public OrderFactory(InventoryService inventoryService, @Value("${app.timezone}") String timezone) {
-        this.inventoryService = inventoryService;
+    public OrderFactory(StockAdjuster stockAdjuster, @Value("${app.timezone}") String timezone) {
+        this.stockAdjuster = stockAdjuster;
         this.zoneId = ZoneId.of(timezone);
     }
 
@@ -42,7 +42,7 @@ public class OrderFactory {
 
             int quantity = cartItem.getQuantity();
 
-            inventoryService.deductStock(book, quantity);
+            stockAdjuster.deductStock(book, quantity);
 
             order.getItems().add(OrderItemEntity.builder()
                     .order(order)
