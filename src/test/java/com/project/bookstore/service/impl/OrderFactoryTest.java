@@ -17,6 +17,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 @ExtendWith(MockitoExtension.class)
@@ -33,7 +34,7 @@ class OrderFactoryTest {
     }
 
     @Test
-    void createShouldBuildPlacedOrderWithItems() {
+    void createPendingShouldBuildPendingOrderWithItemsAndNoTransactionId() {
         UserEntity user = new UserEntity();
         user.setEmail("user@example.com");
 
@@ -45,11 +46,11 @@ class OrderFactoryTest {
         CartEntity cart = CartEntity.builder().id(10L).user(user).build();
         cart.getItems().add(CartItemEntity.builder().id(20L).book(book).cart(cart).quantity(2).build());
 
-        OrderEntity order = orderFactory.create(cart, Map.of(1L, book), TOTAL, PaymentMethod.VISA, "TXN-1", "key-1");
+        OrderEntity order = orderFactory.createPending(cart, Map.of(1L, book), TOTAL, PaymentMethod.VISA, "key-1");
 
         assertSame(user, order.getUser());
-        assertEquals("TXN-1", order.getPaymentTransactionId());
-        assertEquals(OrderStatus.PLACED, order.getStatus());
+        assertNull(order.getPaymentTransactionId());
+        assertEquals(OrderStatus.PENDING, order.getStatus());
         assertEquals(PaymentMethod.VISA, order.getPaymentMethod());
         assertEquals("key-1", order.getIdempotencyKey());
         assertEquals(0, TOTAL.compareTo(order.getTotalAmount()));
@@ -63,7 +64,7 @@ class OrderFactoryTest {
     }
 
     @Test
-    void createShouldNotChangeBookStock() {
+    void createPendingShouldNotChangeBookStock() {
         BookEntity book = new BookEntity();
         book.setId(1L);
         book.setPrice(PRICE);
@@ -72,7 +73,7 @@ class OrderFactoryTest {
         CartEntity cart = CartEntity.builder().id(10L).user(new UserEntity()).build();
         cart.getItems().add(CartItemEntity.builder().id(20L).book(book).cart(cart).quantity(2).build());
 
-        orderFactory.create(cart, Map.of(1L, book), TOTAL, PaymentMethod.VISA, "TXN-1", "key-1");
+        orderFactory.createPending(cart, Map.of(1L, book), TOTAL, PaymentMethod.VISA, "key-1");
 
         assertEquals(10, book.getStock());
     }
