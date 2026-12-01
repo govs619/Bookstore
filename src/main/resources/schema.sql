@@ -53,6 +53,8 @@ CREATE TABLE orders (
     idempotency_key VARCHAR(36),
     payment_method VARCHAR(20),
     payment_transaction_id VARCHAR(64),
+    payment_status VARCHAR(20) NOT NULL DEFAULT 'NOT_STARTED',
+    payment_error VARCHAR(500),
 
     CONSTRAINT fk_orders_user
         FOREIGN KEY (user_id) REFERENCES users(id),
@@ -61,7 +63,8 @@ CREATE TABLE orders (
         UNIQUE (user_id, idempotency_key),
 
     CHECK (total_amount >= 0),
-    CHECK (status IN ('PENDING', 'PLACED', 'CONFIRMED', 'SHIPPED','DELIVERED', 'CANCELLED'))
+    CHECK (status IN ('PENDING', 'PLACED', 'CONFIRMED', 'SHIPPED','DELIVERED', 'CANCELLED')),
+    CHECK (payment_status IN ('NOT_STARTED', 'PENDING', 'PAID', 'FAILED', 'REFUND_FAILED', 'REFUNDED'))
 );
 
 CREATE TABLE order_items (

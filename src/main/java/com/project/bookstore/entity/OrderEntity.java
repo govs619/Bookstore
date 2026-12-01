@@ -2,6 +2,7 @@ package com.project.bookstore.entity;
 
 import com.project.bookstore.constants.OrderStatus;
 import com.project.bookstore.constants.PaymentMethod;
+import com.project.bookstore.constants.PaymentStatus;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -70,6 +71,14 @@ public class OrderEntity {
 
     @Column(name = "payment_transaction_id", length = 64)
     private String paymentTransactionId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_status", nullable = false, length = 20)
+    @Builder.Default
+    private PaymentStatus paymentStatus = PaymentStatus.NOT_STARTED;
+
+    @Column(name = "payment_error", length = 500)
+    private String paymentError;
 
     @OneToMany(
             mappedBy = "order",

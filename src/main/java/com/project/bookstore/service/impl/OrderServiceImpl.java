@@ -3,6 +3,7 @@ package com.project.bookstore.service.impl;
 
 import com.project.bookstore.constants.OrderStatus;
 import com.project.bookstore.constants.PaymentMethod;
+import com.project.bookstore.constants.PaymentStatus;
 import com.project.bookstore.dto.common.PageResponse;
 import com.project.bookstore.dto.order.OrderResponse;
 import com.project.bookstore.entity.BookEntity;
@@ -59,7 +60,7 @@ public class OrderServiceImpl implements OrderService {
         try {
             transactionId = paymentProcessor.process(paymentMethod, totalAmount);
         } catch (RuntimeException e) {
-            releaseQuietly(orderId, e);
+            releaseQuietly(orderId, PaymentStatus.FAILED, e.getMessage(), e);
             throw e;
         }
 
@@ -68,24 +69,30 @@ public class OrderServiceImpl implements OrderService {
             log.info("Order created successfully with id: {}", orderId);
             return result;
         } catch (RuntimeException e) {
-            refundQuietly(paymentMethod, transactionId, totalAmount, e);
-            releaseQuietly(orderId, e);
+            RuntimeException refundFailure = refundQuietly(paymentMethod, transactionId, totalAmount, e);
+            if (refundFailure == null) {
+                releaseQuietly(orderId, PaymentStatus.REFUNDED, null, e);
+            } else {
+                releaseQuietly(orderId, PaymentStatus.REFUND_FAILED, refundFailure.getMessage(), e);
+            }
             throw e;
         }
     }
 
-    private void refundQuietly(PaymentMethod paymentMethod, String transactionId, BigDecimal amount, RuntimeException cause) {
+    private RuntimeException refundQuietly(PaymentMethod paymentMethod, String transactionId, BigDecimal amount, RuntimeException cause) {
         try {
             paymentProcessor.refund(paymentMethod, transactionId, amount);
+            return null;
         } catch (RuntimeException refundFailure) {
             log.error("Compensating refund failed for transaction {}", transactionId, refundFailure);
             cause.addSuppressed(refundFailure);
+            return refundFailure;
         }
     }
 
-    private void releaseQuietly(Long orderId, RuntimeException cause) {
+    private void releaseQuietly(Long orderId, PaymentStatus paymentStatus, String paymentError, RuntimeException cause) {
         try {
-            checkout.release(orderId);
+            checkout.release(orderId, paymentStatus, paymentError);
         } catch (RuntimeException releaseFailure) {
             log.error("Failed to release pending order {}", orderId, releaseFailure);
             cause.addSuppressed(releaseFailure);
@@ -131,6 +138,10 @@ public class OrderServiceImpl implements OrderService {
         stockAdjuster.restoreStock(order, books);
 
         order.setStatus(OrderStatus.CANCELLED);
+        if (order.getPaymentTransactionId() != null) {
+            order.setPaymentStatus(PaymentStatus.REFUNDED);
+            order.setPaymentError(null);
+        }
         log.info("Order id: {} cancelled successfully", orderId);
         return orderMapper.toResponse(order);
     }

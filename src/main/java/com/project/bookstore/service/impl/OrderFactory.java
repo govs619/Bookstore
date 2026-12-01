@@ -2,6 +2,7 @@ package com.project.bookstore.service.impl;
 
 import com.project.bookstore.constants.OrderStatus;
 import com.project.bookstore.constants.PaymentMethod;
+import com.project.bookstore.constants.PaymentStatus;
 import com.project.bookstore.entity.BookEntity;
 import com.project.bookstore.entity.CartEntity;
 import com.project.bookstore.entity.CartItemEntity;
@@ -32,6 +33,7 @@ public class OrderFactory {
                 .status(OrderStatus.PENDING)
                 .totalAmount(totalAmount)
                 .paymentMethod(paymentMethod)
+                .paymentStatus(PaymentStatus.PENDING)
                 .idempotencyKey(idempotencyKey)
                 .build();
 

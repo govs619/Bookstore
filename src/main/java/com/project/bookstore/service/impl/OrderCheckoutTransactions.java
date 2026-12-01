@@ -2,6 +2,7 @@ package com.project.bookstore.service.impl;
 
 import com.project.bookstore.constants.OrderStatus;
 import com.project.bookstore.constants.PaymentMethod;
+import com.project.bookstore.constants.PaymentStatus;
 import com.project.bookstore.entity.BookEntity;
 import com.project.bookstore.entity.CartEntity;
 import com.project.bookstore.entity.CartItemEntity;
@@ -41,6 +42,8 @@ public class OrderCheckoutTransactions {
     private final StockAdjuster stockAdjuster;
     private final OrderFactory orderFactory;
     private final OrderIdempotencyService idempotencyService;
+
+    private static final int MAX_PAYMENT_ERROR_LENGTH = 500;
 
     @Transactional
     public CheckoutReservation reserve(String email, PaymentMethod paymentMethod, String idempotencyKey) {
@@ -92,13 +95,15 @@ public class OrderCheckoutTransactions {
 
         order.setStatus(OrderStatus.PLACED);
         order.setPaymentTransactionId(transactionId);
+        order.setPaymentStatus(PaymentStatus.PAID);
+        order.setPaymentError(null);
 
         log.info("Order id: {} confirmed", orderId);
         return new PlaceOrderResult(orderMapper.toResponse(order), false);
     }
 
     @Transactional
-    public void release(Long orderId) {
+    public void release(Long orderId, PaymentStatus paymentStatus, String paymentError) {
         OrderEntity order = findOrderForUpdate(orderId);
 
         if (order.getStatus() != OrderStatus.PENDING) {
@@ -116,7 +121,16 @@ public class OrderCheckoutTransactions {
         restoreCartItems(cart, order);
 
         order.setStatus(OrderStatus.CANCELLED);
+        order.setPaymentStatus(paymentStatus);
+        order.setPaymentError(truncate(paymentError));
         log.info("Released pending order id: {}", orderId);
+    }
+
+    private String truncate(String message) {
+        if (message == null || message.length() <= MAX_PAYMENT_ERROR_LENGTH) {
+            return message;
+        }
+        return message.substring(0, MAX_PAYMENT_ERROR_LENGTH);
     }
 
     private OrderEntity findOrderForUpdate(Long orderId) {
