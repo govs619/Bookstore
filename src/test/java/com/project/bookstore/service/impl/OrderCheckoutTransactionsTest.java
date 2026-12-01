@@ -2,6 +2,7 @@ package com.project.bookstore.service.impl;
 
 import com.project.bookstore.constants.OrderStatus;
 import com.project.bookstore.constants.PaymentMethod;
+import com.project.bookstore.constants.PaymentStatus;
 import com.project.bookstore.dto.order.OrderResponse;
 import com.project.bookstore.entity.BookEntity;
 import com.project.bookstore.entity.CartEntity;
@@ -120,6 +121,8 @@ class OrderCheckoutTransactionsTest {
         OrderEntity saved = captor.getValue();
 
         assertEquals(OrderStatus.PENDING, saved.getStatus());
+        assertEquals(PaymentStatus.PENDING, saved.getPaymentStatus());
+        assertNull(saved.getPaymentError());
         assertNull(saved.getPaymentTransactionId());
         assertEquals(KEY, saved.getIdempotencyKey());
         assertEquals(PaymentMethod.VISA, saved.getPaymentMethod());
@@ -241,6 +244,8 @@ class OrderCheckoutTransactionsTest {
         assertEquals(100L, result.order().id());
         assertEquals(OrderStatus.PLACED, order.getStatus());
         assertEquals("TXN-123", order.getPaymentTransactionId());
+        assertEquals(PaymentStatus.PAID, order.getPaymentStatus());
+        assertNull(order.getPaymentError());
     }
 
     @Test
@@ -254,6 +259,7 @@ class OrderCheckoutTransactionsTest {
 
         assertEquals(OrderStatus.CANCELLED, order.getStatus());
         assertNull(order.getPaymentTransactionId());
+        assertEquals(PaymentStatus.PAID, order.getPaymentStatus());
         verifyNoInteractions(orderMapper);
     }
 
@@ -279,9 +285,11 @@ class OrderCheckoutTransactionsTest {
         when(cartRepository.findByUserEmailForUpdate(EMAIL)).thenReturn(Optional.of(cart));
         when(bookLockService.lockBooks(List.of(1L))).thenReturn(books);
 
-        checkout.release(100L);
+        checkout.release(100L, PaymentStatus.FAILED, "Payment declined");
 
         assertEquals(OrderStatus.CANCELLED, order.getStatus());
+        assertEquals(PaymentStatus.FAILED, order.getPaymentStatus());
+        assertEquals("Payment declined", order.getPaymentError());
         verify(stockAdjuster).restoreStock(order, books);
 
         assertEquals(1, cart.getItems().size());
@@ -303,10 +311,62 @@ class OrderCheckoutTransactionsTest {
         when(cartRepository.findByUserEmailForUpdate(EMAIL)).thenReturn(Optional.of(cart));
         when(bookLockService.lockBooks(List.of(1L))).thenReturn(Map.of(1L, book));
 
-        checkout.release(100L);
+        checkout.release(100L, PaymentStatus.FAILED, "Payment declined");
 
         assertEquals(1, cart.getItems().size());
         assertEquals(3, cart.getItems().get(0).getQuantity());
+    }
+
+    @Test
+    void releaseShouldRecordRefundedWithoutErrorWhenChargeWasRefunded() {
+        BookEntity book = createBook(1L, 8);
+        OrderEntity order = createOrder(100L, OrderStatus.PENDING);
+        order.setPaymentTransactionId("TXN-123");
+        order.getItems().add(createOrderItem(order, book, 2));
+
+        CartEntity cart = CartEntity.builder().id(10L).user(order.getUser()).build();
+
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+        when(cartRepository.findByUserEmailForUpdate(EMAIL)).thenReturn(Optional.of(cart));
+        when(bookLockService.lockBooks(List.of(1L))).thenReturn(Map.of(1L, book));
+
+        checkout.release(100L, PaymentStatus.REFUNDED, null);
+
+        assertEquals(OrderStatus.CANCELLED, order.getStatus());
+        assertEquals(PaymentStatus.REFUNDED, order.getPaymentStatus());
+        assertNull(order.getPaymentError());
+    }
+
+    @Test
+    void releaseShouldRecordRefundFailedWithErrorWhenCompensatingRefundFailed() {
+        OrderEntity order = createOrder(100L, OrderStatus.PENDING);
+        order.setPaymentTransactionId("TXN-123");
+
+        CartEntity cart = CartEntity.builder().id(10L).user(order.getUser()).build();
+
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+        when(cartRepository.findByUserEmailForUpdate(EMAIL)).thenReturn(Optional.of(cart));
+        when(bookLockService.lockBooks(List.of())).thenReturn(Map.of());
+
+        checkout.release(100L, PaymentStatus.REFUND_FAILED, "Refund declined");
+
+        assertEquals(PaymentStatus.REFUND_FAILED, order.getPaymentStatus());
+        assertEquals("Refund declined", order.getPaymentError());
+        assertEquals("TXN-123", order.getPaymentTransactionId());
+    }
+
+    @Test
+    void releaseShouldTruncatePaymentErrorToColumnLength() {
+        OrderEntity order = createOrder(100L, OrderStatus.PENDING);
+        CartEntity cart = CartEntity.builder().id(10L).user(order.getUser()).build();
+
+        when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
+        when(cartRepository.findByUserEmailForUpdate(EMAIL)).thenReturn(Optional.of(cart));
+        when(bookLockService.lockBooks(List.of())).thenReturn(Map.of());
+
+        checkout.release(100L, PaymentStatus.FAILED, "x".repeat(600));
+
+        assertEquals(500, order.getPaymentError().length());
     }
 
     @Test
@@ -315,9 +375,11 @@ class OrderCheckoutTransactionsTest {
 
         when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
 
-        checkout.release(100L);
+        checkout.release(100L, PaymentStatus.FAILED, "Payment declined");
 
         assertEquals(OrderStatus.PLACED, order.getStatus());
+        assertEquals(PaymentStatus.PAID, order.getPaymentStatus());
+        assertNull(order.getPaymentError());
         verifyNoInteractions(cartRepository, bookLockService, stockAdjuster);
     }
 
@@ -359,6 +421,7 @@ class OrderCheckoutTransactionsTest {
                 .totalAmount(TOTAL)
                 .paymentMethod(PaymentMethod.VISA)
                 .paymentTransactionId("TXN-123")
+                .paymentStatus(status == OrderStatus.PENDING ? PaymentStatus.PENDING : PaymentStatus.PAID)
                 .build();
     }
 

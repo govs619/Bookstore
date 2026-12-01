@@ -2,6 +2,7 @@ package com.project.bookstore.service.impl;
 
 import com.project.bookstore.constants.OrderStatus;
 import com.project.bookstore.constants.PaymentMethod;
+import com.project.bookstore.constants.PaymentStatus;
 import com.project.bookstore.entity.BookEntity;
 import com.project.bookstore.entity.CartEntity;
 import com.project.bookstore.entity.CartItemEntity;
@@ -51,6 +52,8 @@ class OrderFactoryTest {
         assertSame(user, order.getUser());
         assertNull(order.getPaymentTransactionId());
         assertEquals(OrderStatus.PENDING, order.getStatus());
+        assertEquals(PaymentStatus.PENDING, order.getPaymentStatus());
+        assertNull(order.getPaymentError());
         assertEquals(PaymentMethod.VISA, order.getPaymentMethod());
         assertEquals("key-1", order.getIdempotencyKey());
         assertEquals(0, TOTAL.compareTo(order.getTotalAmount()));

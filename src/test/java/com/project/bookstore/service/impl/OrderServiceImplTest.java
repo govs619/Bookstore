@@ -2,6 +2,7 @@ package com.project.bookstore.service.impl;
 
 import com.project.bookstore.constants.OrderStatus;
 import com.project.bookstore.constants.PaymentMethod;
+import com.project.bookstore.constants.PaymentStatus;
 import com.project.bookstore.dto.common.PageResponse;
 import com.project.bookstore.dto.order.OrderResponse;
 import com.project.bookstore.entity.BookEntity;
@@ -121,7 +122,7 @@ class OrderServiceImplTest {
         inOrder.verify(paymentGateway).pay(TOTAL);
         inOrder.verify(checkout).confirm(100L, "TXN-123");
 
-        verify(checkout, never()).release(any());
+        verify(checkout, never()).release(any(), any(), any());
     }
 
     @Test
@@ -149,7 +150,7 @@ class OrderServiceImplTest {
 
         verifyNoInteractions(paymentGatewayFactory, paymentGateway);
         verify(checkout, never()).confirm(any(), anyString());
-        verify(checkout, never()).release(any());
+        verify(checkout, never()).release(any(), any(), any());
     }
 
     @Test
@@ -160,7 +161,7 @@ class OrderServiceImplTest {
         assertThrows(InsufficientStockException.class, () -> orderService.placeOrder(EMAIL, PaymentMethod.VISA, KEY));
 
         verifyNoInteractions(paymentGatewayFactory, paymentGateway);
-        verify(checkout, never()).release(any());
+        verify(checkout, never()).release(any(), any(), any());
     }
 
     @Test
@@ -175,7 +176,7 @@ class OrderServiceImplTest {
 
         assertEquals("Payment declined", ex.getMessage());
 
-        verify(checkout).release(100L);
+        verify(checkout).release(100L, PaymentStatus.FAILED, "Payment declined");
         verify(checkout, never()).confirm(any(), anyString());
         verify(paymentGateway, never()).refund(anyString(), any());
     }
@@ -194,7 +195,7 @@ class OrderServiceImplTest {
 
         assertSame(failure, thrown);
 
-        verify(checkout).release(100L);
+        verify(checkout).release(100L, PaymentStatus.FAILED, "Gateway timeout");
         verify(checkout, never()).confirm(any(), anyString());
     }
 
@@ -215,7 +216,7 @@ class OrderServiceImplTest {
         assertSame(failure, thrown);
 
         verify(paymentGateway).refund("TXN-123", TOTAL);
-        verify(checkout).release(100L);
+        verify(checkout).release(100L, PaymentStatus.REFUNDED, null);
     }
 
     @Test
@@ -236,7 +237,7 @@ class OrderServiceImplTest {
         assertEquals(1, thrown.getSuppressed().length);
         assertEquals("Refund declined", thrown.getSuppressed()[0].getMessage());
 
-        verify(checkout).release(100L);
+        verify(checkout).release(100L, PaymentStatus.REFUND_FAILED, "Refund declined");
     }
 
     // ---------------- ORDER RETRIEVAL ----------------
@@ -318,6 +319,7 @@ class OrderServiceImplTest {
 
         assertEquals(OrderStatus.CANCELLED, result.status());
         assertEquals(OrderStatus.CANCELLED, order.getStatus());
+        assertEquals(PaymentStatus.REFUNDED, order.getPaymentStatus());
 
         verify(bookLockService).lockBooks(List.of(1L));
         verify(stockAdjuster).restoreStock(order, books);
@@ -341,6 +343,7 @@ class OrderServiceImplTest {
         orderService.cancelOrder(EMAIL, 100L);
 
         verify(paymentGateway).refund("MC-777", TOTAL);
+        assertEquals(PaymentStatus.REFUNDED, order.getPaymentStatus());
     }
 
     @Test
@@ -357,6 +360,7 @@ class OrderServiceImplTest {
 
         assertEquals("Refund declined", ex.getMessage());
         assertEquals(OrderStatus.PLACED, order.getStatus());
+        assertEquals(PaymentStatus.PAID, order.getPaymentStatus());
 
         verifyNoInteractions(stockAdjuster, orderMapper);
     }
@@ -366,6 +370,7 @@ class OrderServiceImplTest {
 
         OrderEntity order = createOrder(100L, EMAIL);
         order.setPaymentTransactionId(null);
+        order.setPaymentStatus(PaymentStatus.NOT_STARTED);
 
         when(orderRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(order));
         when(bookLockService.lockBooks(List.of())).thenReturn(Map.of());
@@ -374,6 +379,7 @@ class OrderServiceImplTest {
         orderService.cancelOrder(EMAIL, 100L);
 
         assertEquals(OrderStatus.CANCELLED, order.getStatus());
+        assertEquals(PaymentStatus.NOT_STARTED, order.getPaymentStatus());
         verifyNoInteractions(paymentGatewayFactory, paymentGateway);
     }
 
@@ -466,6 +472,7 @@ class OrderServiceImplTest {
                 .totalAmount(TOTAL)
                 .paymentMethod(PaymentMethod.VISA)
                 .paymentTransactionId("TXN-123")
+                .paymentStatus(PaymentStatus.PAID)
                 .build();
     }
 
